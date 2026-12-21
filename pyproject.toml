@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "cd-isotope"
 version = "0.1.0"
 description = "Cd double-spike data reduction: exponential law, mixing and inversion, with synthetic recovery tests."
+keywords = ["isotopes", "cadmium", "double spike", "geochemistry"]
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
@@ -13,3 +14,7 @@ authors = [{ name = "beici-dev" }]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[project.urls]
+Repository = "https://github.com/beici-dev/cd-isotope"
+Documentation = "https://github.com/beici-dev/cd-isotope#readme"
