@@ -1,5 +1,7 @@
 # cd-isotope
 
+[![CI](https://github.com/beici-dev/cd-isotope/actions/workflows/ci.yml/badge.svg)](https://github.com/beici-dev/cd-isotope/actions/workflows/ci.yml)
+
 Cd 双稀释剂约简的最小实现：指数律分馏、样品-稀释剂混合、三参数反演，以及可复现的合成数据测试。
 
 ## 为什么
