@@ -42,8 +42,8 @@ def forward(sample: dict[int, float] | None = None,
             p: float = 0.5, beta: float = 0.0, gamma: float = 0.0,
             ref: int = REFERENCE_ISOTOPE) -> dict[int, float]:
     """给定真实参数，生成可观测的同位素比值（无噪声）。"""
-    sample = sample or NATURAL_CD
-    spike = spike or SPIKE_111_113
+    sample = NATURAL_CD if sample is None else sample
+    spike = SPIKE_111_113 if spike is None else spike
     true_sample = fractionate(sample, gamma, ref)
     mixture = mix(true_sample, spike, p)
     measured = fractionate(mixture, beta, ref)
@@ -56,7 +56,13 @@ def _residuals(x: list[float], measured: dict[int, float],
     p, beta, gamma = x
     pred = forward(sample, spike, p, beta, gamma, ref)
     # 相对残差：不同量级的比值权重相近
-    return [(pred[i] - measured[i]) / measured[i] for i in isotopes]
+    out = []
+    for i in isotopes:
+        v = measured[i]
+        if v <= 0:
+            raise ValueError(f"同位素比值 {i} 必须为正，实际为 {v}")
+        out.append((pred[i] - v) / v)
+    return out
 
 
 def _jacobian(f, x: list[float], h: float = 1e-6) -> list[list[float]]:
@@ -100,12 +106,19 @@ def invert(measured: dict[int, float],
 
     至少需要 3 个可测比值；默认使用全部。
     """
-    sample = sample or NATURAL_CD
-    spike = spike or SPIKE_111_113
+    sample = NATURAL_CD if sample is None else sample
+    spike = SPIKE_111_113 if spike is None else spike
+    if not (0.0 < x0[0] < 1.0):
+        raise ValueError("初值 x0[0] (p) 必须在 (0, 1) 内")
+    if max_iter < 1 or tol <= 0:
+        raise ValueError("max_iter 必须 ≥ 1，tol 必须为正")
     if isotopes is None:
         isotopes = sorted(i for i in measured if i != ref and i in MASSES)
     if len(isotopes) < 3:
         raise ValueError("至少需要 3 个可测比值")
+    missing = set(isotopes) - set(measured)
+    if missing or ref in isotopes:
+        raise ValueError(f"所选同位素比值缺失或包含参考同位素：{sorted(missing)}")
 
     def f(x: list[float]) -> list[float]:
         return _residuals(x, measured, sample, spike, ref, isotopes)
@@ -138,6 +151,8 @@ def invert(measured: dict[int, float],
 def delta(gamma: float, isotope: int, ref: int = REFERENCE_ISOTOPE,
           per_mil: bool = True) -> float:
     """δ^{i/ref}Cd（‰）。指数律下它与参考物质组成无关。"""
+    if isotope not in MASSES or ref not in MASSES:
+        raise KeyError(f"未知质量数：{isotope} / {ref}")
     factor = (MASSES[isotope] / MASSES[ref]) ** gamma
     return (factor - 1.0) * (1000.0 if per_mil else 1.0)
 
@@ -158,13 +173,18 @@ def monte_carlo(measured: dict[int, float], sigma: dict[int, float],
                 spike: dict[int, float] | None = None,
                 ref: int = REFERENCE_ISOTOPE) -> dict[str, float]:
     """按测量不确定度扰动，重复反演，返回 gamma 的分位数。"""
+    if n < 1:
+        raise ValueError("n 必须 ≥ 1")
+    bad = {i: s for i, s in sigma.items() if s < 0 or not math.isfinite(s)}
+    if bad:
+        raise ValueError(f"sigma 必须为非负有限数：{bad}")
     rng = random.Random(seed)
     gammas: list[float] = []
     for _ in range(n):
         perturbed = {i: v + rng.gauss(0.0, sigma.get(i, 0.0)) for i, v in measured.items()}
         try:
             sol = invert(perturbed, sample=sample, spike=spike, ref=ref)
-        except (ValueError, KeyError):
+        except (ValueError, KeyError, ZeroDivisionError):
             continue
         gammas.append(sol.gamma)
     gammas.sort()

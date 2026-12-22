@@ -67,6 +67,21 @@ class InvertTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             invert({112: 1.0, 114: 2.0})
 
+    def test_rejects_nonpositive_ratio(self):
+        meas = forward(p=0.5, beta=1.0, gamma=0.3)
+        meas[112] = 0.0
+        with self.assertRaises(ValueError):
+            invert(meas)
+
+    def test_bad_arguments(self):
+        meas = forward(p=0.5, beta=1.0, gamma=0.3)
+        with self.assertRaises(ValueError):
+            invert(meas, x0=(1.2, 0.0, 0.0))
+        with self.assertRaises(ValueError):
+            invert(meas, isotopes=[111, 112, 113, 999])
+        with self.assertRaises(KeyError):
+            delta(0.0, 999)
+
 
 class DeltaTest(unittest.TestCase):
     def test_zero(self):
@@ -96,6 +111,13 @@ class MonteCarloTest(unittest.TestCase):
         b = monte_carlo(meas, sigma, n=20, seed=42)
         self.assertEqual(a, b)
         self.assertGreater(a["gamma_p84"] - a["gamma_p16"], 0.0)
+
+    def test_bad_arguments(self):
+        meas = forward(p=0.5, beta=1.0, gamma=0.3)
+        with self.assertRaises(ValueError):
+            monte_carlo(meas, {}, n=0)
+        with self.assertRaises(ValueError):
+            monte_carlo(meas, {112: -0.1}, n=5)
 
 
 if __name__ == "__main__":
